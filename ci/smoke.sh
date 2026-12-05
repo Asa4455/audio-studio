@@ -23,6 +23,30 @@ adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.
 python3 - <<'PY' > a11y.txt
 import re,sys
 x=open('ui.xml',encoding='utf8').read() if __import__('os').path.exists('ui.xml') else ''
+# Runs inside the emulator. Fails the job when install, launch or the accessibility check fails.
+set -u
+fail=0
+curl -fsSL -o part0 https://github.com/Asa4455/audio-studio/raw/main/ci/18-apk.part.0 || { echo "PART 0 DOWNLOAD FAILED"; exit 1; }
+curl -fsSL -o part1 https://github.com/Asa4455/audio-studio/raw/main/ci/19-apk.part.1 || { echo "PART 1 DOWNLOAD FAILED"; exit 1; }
+curl -fsSL -o part2 https://github.com/Asa4455/audio-studio/raw/main/ci/20-apk.part.2 || { echo "PART 2 DOWNLOAD FAILED"; exit 1; }
+curl -fsSL -o part3 https://github.com/Asa4455/audio-studio/raw/main/ci/21-apk.part.3 || { echo "PART 3 DOWNLOAD FAILED"; exit 1; }
+cat part0 part1 part2 part3 > app.apk
+ls -l app.apk
+adb install -r app.apk > install.txt 2>&1; cat install.txt
+grep -q Success install.txt || { echo "INSTALL FAILED"; fail=1; }
+adb shell monkey -p com.ahmed.studio -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+sleep 15
+adb exec-out screencap -p > shot-$API.png
+adb logcat -d -s AndroidRuntime:E > crash.txt; cat crash.txt
+grep -q "FATAL" crash.txt && { echo "CRASH"; fail=1; }
+adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -4 | tee resumed.txt
+adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -3 | tee -a resumed.txt
+grep -q "com.ahmed.studio" resumed.txt || { echo "APP NOT IN FOREGROUND"; fail=1; }
+adb shell wm density > density.txt 2>&1
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1
+python3 - <<'PY' > a11y.txt
+import re,sys
+x=open('ui.xml',encoding='utf8').read() if __import__('os').path.exists('ui.xml') else ''
 nodes=re.findall(r'<node [^>]*>',x); bad=0; small=0; total=0
 for n in nodes:
     if 'clickable="true"' not in n: continue
