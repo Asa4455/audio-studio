@@ -122,12 +122,16 @@ adb logcat -c
 adb shell am start -W -n com.ahmed.studio/.EffectsActivity > /dev/null 2>&1; sleep 3
 adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EffectsActivity && shotui Effects || { echo "Effects: NOT SHOWN" | tee -a screens.txt; fail=1; }
 # Batch screen (added with the Batch feature; needs a CI APK that contains it).
-# adb logcat -c
+adb logcat -c
 adb shell am start -W -n com.ahmed.studio/.BatchActivity > /dev/null 2>&1; sleep 5
 adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q BatchActivity && shotui Batch || { echo "Batch: NOT SHOWN" | tee -a screens.txt; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception" | tail -15; }
 adb logcat -d -s AndroidRuntime:E | grep -q FATAL && { echo "Batch: CRASH" | tee -a screens.txt; fail=1; } || echo "Batch: no crash" | tee -a screens.txt
 # Video screen: make a 3 s test clip (picture + tone), open it, then open the video screen.
-if ffmpeg -loglevel error -y -f lavfi -i testsrc=size=320x240:rate=15:duration=3 -f lavfi -i sine=frequency=300:duration=3 -c:v mpeg4 -c:a aac -shortest t.mp4; then
+if ! ffmpeg -loglevel error -y -f lavfi -i testsrc=size=320x240:rate=15:duration=3 -f lavfi -i sine=frequency=300:duration=3 -c:v mpeg4 -c:a aac -shortest t.mp4 2>/dev/null; then
+  echo "Video: ffmpeg missing, using the checked-in test clip" | tee -a screens.txt
+  curl -fsSL -o t.mp4 https://github.com/Asa4455/audio-studio/raw/main/ci/test.mp4 || rm -f t.mp4
+fi
+if [ -s t.mp4 ]; then
   adb push t.mp4 /data/local/tmp/t.mp4 > /dev/null 2>&1
   adb shell "cp /data/local/tmp/t.mp4 /data/data/com.ahmed.studio/files/t.mp4; chown \$(stat -c %u /data/data/com.ahmed.studio) /data/data/com.ahmed.studio/files/t.mp4; chmod 666 /data/data/com.ahmed.studio/files/t.mp4; restorecon -R /data/data/com.ahmed.studio/files"
   adb logcat -c
@@ -137,5 +141,5 @@ if ffmpeg -loglevel error -y -f lavfi -i testsrc=size=320x240:rate=15:duration=3
   adb shell am start -W -n com.ahmed.studio/.VideoActivity > /dev/null 2>&1; sleep 5
   adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q VideoActivity && shotui Video || { echo "Video(loaded clip): NOT SHOWN" | tee -a screens.txt; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception" | tail -15; }
   adb logcat -d -s AndroidRuntime:E | grep -q FATAL && { echo "Video: CRASH" | tee -a screens.txt; fail=1; } || echo "Video: no crash" | tee -a screens.txt
-else echo "Video: ffmpeg unavailable, skipped" | tee -a screens.txt; fi
+else echo "Video: no clip available, skipped" | tee -a screens.txt; fi
 exit $fail
