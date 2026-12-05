@@ -2,7 +2,10 @@
 # Runs inside the emulator. Fails the job when install, launch or the accessibility check fails.
 set -u
 fail=0
-for p in 0 1 2 3; do curl -fsSL -o part$p "https://github.com/Asa4455/audio-studio/raw/main/ci/1$((p+8))-apk.part.$p" || { echo "PART $p DOWNLOAD FAILED"; exit 1; }; done
+curl -fsSL -o part0 https://github.com/Asa4455/audio-studio/raw/main/ci/18-apk.part.0 || { echo "PART 0 DOWNLOAD FAILED"; exit 1; }
+curl -fsSL -o part1 https://github.com/Asa4455/audio-studio/raw/main/ci/19-apk.part.1 || { echo "PART 1 DOWNLOAD FAILED"; exit 1; }
+curl -fsSL -o part2 https://github.com/Asa4455/audio-studio/raw/main/ci/20-apk.part.2 || { echo "PART 2 DOWNLOAD FAILED"; exit 1; }
+curl -fsSL -o part3 https://github.com/Asa4455/audio-studio/raw/main/ci/21-apk.part.3 || { echo "PART 3 DOWNLOAD FAILED"; exit 1; }
 cat part0 part1 part2 part3 > app.apk
 ls -l app.apk
 adb install -r app.apk > install.txt 2>&1; cat install.txt
