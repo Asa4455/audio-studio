@@ -2,7 +2,8 @@
 # Runs inside the emulator. Fails the job when install, launch or the accessibility check fails.
 set -u
 fail=0
-curl -fsSL -o app.apk https://github.com/Asa4455/audio-studio/raw/main/ci/3-app-x86_64.apk || { echo "APK DOWNLOAD FAILED"; exit 1; }
+for p in 0 1 2 3; do curl -fsSL -o part$p "https://github.com/Asa4455/audio-studio/raw/main/ci/1$((p+8))-apk.part.$p" || { echo "PART $p DOWNLOAD FAILED"; exit 1; }; done
+cat part0 part1 part2 part3 > app.apk
 ls -l app.apk
 adb install -r app.apk > install.txt 2>&1; cat install.txt
 grep -q Success install.txt || { echo "INSTALL FAILED"; fail=1; }
@@ -117,12 +118,11 @@ done
 adb logcat -c
 adb shell am start -W -n com.ahmed.studio/.EffectsActivity > /dev/null 2>&1; sleep 3
 adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EffectsActivity && shotui Effects || { echo "Effects: NOT SHOWN" | tee -a screens.txt; fail=1; }
-# BATCH-CHECK-OFF: the CI APK must contain BatchActivity before this block is turned back on.
 # Batch screen (added with the Batch feature; needs a CI APK that contains it).
 # adb logcat -c
-# adb shell am start -W -n com.ahmed.studio/.BatchActivity > /dev/null 2>&1; sleep 5
-# adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q BatchActivity && shotui Batch || { echo "Batch: NOT SHOWN" | tee -a screens.txt; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception" | tail -15; }
-# adb logcat -d -s AndroidRuntime:E | grep -q FATAL && { echo "Batch: CRASH" | tee -a screens.txt; fail=1; } || echo "Batch: no crash" | tee -a screens.txt
+adb shell am start -W -n com.ahmed.studio/.BatchActivity > /dev/null 2>&1; sleep 5
+adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q BatchActivity && shotui Batch || { echo "Batch: NOT SHOWN" | tee -a screens.txt; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception" | tail -15; }
+adb logcat -d -s AndroidRuntime:E | grep -q FATAL && { echo "Batch: CRASH" | tee -a screens.txt; fail=1; } || echo "Batch: no crash" | tee -a screens.txt
 # Video screen: make a 3 s test clip (picture + tone), open it, then open the video screen.
 if ffmpeg -loglevel error -y -f lavfi -i testsrc=size=320x240:rate=15:duration=3 -f lavfi -i sine=frequency=300:duration=3 -c:v mpeg4 -c:a aac -shortest t.mp4; then
   adb push t.mp4 /data/local/tmp/t.mp4 > /dev/null 2>&1
