@@ -1,0 +1,41 @@
+name: emulator-smoke
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to test
+        default: v0.10.0-beta
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 34]
+    steps:
+      - name: Download release APK
+        run: |
+          curl -sL -o app.apk "https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}/app-release.apk"
+          ls -l app.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: bash -c 'adb install -r app.apk > install.txt 2>&1; cat install.txt; adb shell monkey -p com.ahmed.studio -c android.intent.category.LAUNCHER 1; sleep 15; adb exec-out screencap -p > shot-${{ matrix.api }}.png; adb logcat -d -s AndroidRuntime:E > crash.txt; cat crash.txt; adb shell dumpsys activity activities | grep -i -m3 "mResumedActivity"'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-api${{ matrix.api }}
+          path: |
+            shot-*.png
+            install.txt
+            crash.txt
