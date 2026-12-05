@@ -33,4 +33,31 @@ sys.exit(1 if (total==0 or bad>0) else 0)
 PY
 cat a11y.txt; [ $? -eq 0 ] || true
 grep -q "unlabeled=0" a11y.txt || { echo "ACCESSIBILITY: unlabeled clickable elements or empty screen"; fail=1; }
+# Other screens that do not need a loaded file. Needs a rootable image (the default target is).
+adb root > /dev/null 2>&1; sleep 2
+adb shell pm grant com.ahmed.studio android.permission.RECORD_AUDIO > /dev/null 2>&1
+: > screens.txt
+for act in SettingsActivity LanguagesActivity ModelsActivity RecipeActivity RecordActivity; do
+  adb logcat -c
+  adb shell am start -W -n com.ahmed.studio/.$act > start-$act.txt 2>&1
+  sleep 3
+  adb exec-out screencap -p > shot-$API-$act.png
+  adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb pull /sdcard/u.xml u-$act.xml > /dev/null 2>&1
+  adb logcat -d -s AndroidRuntime:E | grep -q FATAL && { echo "$act: CRASH" | tee -a screens.txt; fail=1; continue; }
+  adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q "$act" || { echo "$act: NOT SHOWN" | tee -a screens.txt; fail=1; continue; }
+  r=$(ACT=$act python3 - <<'PY'
+import re,os
+x=open('u-'+os.environ['ACT']+'.xml',encoding='utf8').read()
+bad=0;total=0
+for n in re.findall(r'<node [^>]*>',x):
+    if 'clickable="true"' not in n: continue
+    total+=1
+    t=re.search(r' text="([^"]*)"',n).group(1); d=re.search(r'content-desc="([^"]*)"',n).group(1)
+    if not t and not d: bad+=1
+print(f"clickable={total} unlabeled={bad}")
+PY
+)
+  echo "$act: $r" | tee -a screens.txt
+  echo "$r" | grep -q "unlabeled=0" || fail=1
+done
 exit $fail
