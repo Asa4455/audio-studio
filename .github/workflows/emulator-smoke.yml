@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Branch or commit that carries ci/1-app-x86_64.apk
+        description: Branch or commit that carries ci/18-apk.part.0
         default: main
 jobs:
   smoke:
@@ -17,7 +17,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download x86_64 test APK
         run: |
-          curl -fsSL -o app.apk "https://github.com/${{ github.repository }}/raw/${{ inputs.tag }}/ci/1-app-x86_64.apk"
+          for n in 18-apk.part.0 19-apk.part.1 20-apk.part.2 21-apk.part.3; do
+            curl -fsSL -o "$n" "https://github.com/${{ github.repository }}/raw/${{ inputs.tag }}/ci/$n"
+          done
+          cat 18-apk.part.0 19-apk.part.1 20-apk.part.2 21-apk.part.3 > app.apk
           ls -l app.apk
       - name: Enable KVM
         run: |
