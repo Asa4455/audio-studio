@@ -3,8 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag that carries app-x86_64.apk
-        default: ci-x86-0.11.0
+        description: Branch or commit that carries ci/app-x86_64.apk
+        default: main
 jobs:
   smoke:
     runs-on: ubuntu-latest
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download x86_64 test APK
         run: |
-          curl -fsSL -o app.apk "https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}/app-x86_64.apk"
+          curl -fsSL -o app.apk "https://github.com/${{ github.repository }}/raw/${{ inputs.tag }}/ci/app-x86_64.apk"
           ls -l app.apk
       - name: Enable KVM
         run: |
@@ -44,3 +44,5 @@ jobs:
             crash.txt
             a11y.txt
             ui.xml
+            screens.txt
+            u-*.xml
