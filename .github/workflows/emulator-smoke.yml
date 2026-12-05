@@ -3,8 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to test
-        default: v0.10.0-beta
+        description: Release tag that carries app-x86_64.apk
+        default: ci-x86-0.11.0
 jobs:
   smoke:
     runs-on: ubuntu-latest
@@ -12,11 +12,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [26, 34]
+        api: [26, 30, 34, 35, 36]
     steps:
-      - name: Download release APK
+      - uses: actions/checkout@v4
+      - name: Download x86_64 test APK
         run: |
-          curl -sL -o app.apk "https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}/app-release.apk"
+          curl -fsSL -o app.apk "https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}/app-x86_64.apk"
           ls -l app.apk
       - name: Enable KVM
         run: |
@@ -25,12 +26,14 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          API: ${{ matrix.api }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: default
           disable-animations: true
-          script: bash -c 'adb install -r app.apk > install.txt 2>&1; cat install.txt; adb shell monkey -p com.ahmed.studio -c android.intent.category.LAUNCHER 1; sleep 15; adb exec-out screencap -p > shot-${{ matrix.api }}.png; adb logcat -d -s AndroidRuntime:E > crash.txt; cat crash.txt; adb shell dumpsys activity activities | grep -i -m3 "mResumedActivity"'
+          script: bash ci/smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -39,3 +42,5 @@ jobs:
             shot-*.png
             install.txt
             crash.txt
+            a11y.txt
+            ui.xml
