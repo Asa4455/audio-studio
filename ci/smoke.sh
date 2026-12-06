@@ -109,11 +109,11 @@ found=0
 SZ=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${SZ%x*}; H=${SZ#*x}
 for sw in 1 2 3 4 5 6 7 8 9 10; do
   adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb pull /sdcard/u.xml e.xml > /dev/null 2>&1
-  if grep -q "تقسيم إلى مقاطع" e.xml; then found=1; break; fi
+  if grep -q "Split into phrases" e.xml; then found=1; break; fi
   adb shell input swipe $((W/2)) $((H*7/10)) $((W/2)) $((H*3/10)) 300; sleep 1
 done
 if [ "$found" = 1 ]; then
-  for label in "تقسيم إلى مقاطع" "تقرير الصوت" "تطبيع الجهارة"; do
+  for label in "Split into phrases" "Audio report" "Normalize loudness"; do
     if grep -q "$label" e.xml; then echo "Editor action: $label present" | tee -a screens.txt; else echo "Editor action: $label MISSING" | tee -a screens.txt; fail=1; fi
   done
 else echo "Editor actions: not reachable by scrolling" | tee -a screens.txt; fail=1; fi
