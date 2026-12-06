@@ -136,10 +136,13 @@ dumpui() { # $1 = local file; 0 when a real dump landed
   rm -f "$1"
   return 1
 }
-allfound() { for l in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report"; do grep -q "$l" e.xml 2>/dev/null || return 1; done; return 0; }
+# Labels are collected across every dump in the scroll, because the actions section is taller than
+# one screen on the smaller emulators: a label that scrolls out of view must still count.
+: > eall.txt
+allfound() { for l in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report"; do grep -q "$l" eall.txt 2>/dev/null || return 1; done; return 0; }
 fails=0
 for sw in $(seq 1 14); do
-  if dumpui e.xml; then dumped=1; fails=0; else fails=$((fails+1)); fi
+  if dumpui e.xml; then dumped=1; fails=0; cat e.xml >> eall.txt; else fails=$((fails+1)); fi
   if allfound; then found=1; break; fi
   if [ "$fails" -ge 3 ]; then echo "dumps keep failing on this API level, stopping the scroll"; break; fi
   adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 1
@@ -148,13 +151,13 @@ if [ "$found" = 0 ]; then
   rounds=10; [ "$dumped" = 0 ] && rounds=2
   for round in $(seq 1 $rounds); do
     for k in 1 2 3 4 5; do adb shell input keyevent 61 > /dev/null 2>&1; sleep 0.3; done
-    if dumpui e.xml; then dumped=1; else [ "$dumped" = 0 ] && break; fi
+    if dumpui e.xml; then dumped=1; cat e.xml >> eall.txt; else [ "$dumped" = 0 ] && break; fi
     if allfound; then found=1; break; fi
   done
 fi
 if [ "$found" = 1 ]; then
   for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report"; do
-    if grep -q "$label" e.xml; then echo "Editor action: $label present" | tee -a screens.txt; else echo "Editor action: $label MISSING" | tee -a screens.txt; fail=1; fi
+    if grep -q "$label" eall.txt; then echo "Editor action: $label present" | tee -a screens.txt; else echo "Editor action: $label MISSING" | tee -a screens.txt; fail=1; fi
   done
 elif [ "$dumped" = 0 ]; then
   echo "Editor actions: UNVERIFIED on API $API: uiautomator could not dump this screen on this level (harness limit, not a pass)" | tee -a screens.txt
