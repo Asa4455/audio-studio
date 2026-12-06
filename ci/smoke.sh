@@ -216,6 +216,18 @@ if [ "$found" = 1 ]; then
     else echo "Marker: remove button not reachable in the dump" | tee -a screens.txt; fi
   else echo "Marker: Add marker button not reachable in the dump" | tee -a screens.txt; fi
 fi
+# Marker recovery: the marker must survive the app being killed and the session restored.
+if [ "$found" = 1 ] && [ -n "$a" ]; then
+  adb shell am force-stop com.ahmed.studio; sleep 2
+  adb shell monkey -p com.ahmed.studio -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 8
+  dumpui rec.xml || true
+  rs=$(mark_tap "Restore the last editing session")
+  if [ -n "$rs" ]; then
+    adb shell input tap $rs; sleep 10; dumpui rec.xml || true
+    if adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EditorActivity; then echo "Recovery: Editor reopened after a force-stop" | tee -a screens.txt; else echo "Recovery: Editor did not reopen after restore" | tee -a screens.txt; fail=1; fi
+    if grep -q 'No markers yet' rec.xml 2>/dev/null; then echo "Recovery: the marker did not survive the force-stop" | tee -a screens.txt; fail=1; else echo "Recovery: the marker survived the force-stop" | tee -a screens.txt; fi
+  else echo "Recovery: restore button not found after relaunch" | tee -a screens.txt; fail=1; fi
+fi
 for fx in denoise reverb; do
   adb logcat -c
   adb shell am start -W -n com.ahmed.studio/.EffectActivity --es fx $fx > /dev/null 2>&1; sleep 3
