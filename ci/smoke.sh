@@ -124,7 +124,6 @@ PY
   echo "$r" | grep -q "unlabeled=0" || fail=1
 }
 adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EditorActivity && { echo "Editor(loaded file): SHOWN" | tee -a screens.txt; shotui Editor; } || { echo "Editor(loaded file): NOT SHOWN" | tee -a screens.txt; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception|studio|MediaExtractor|Codec" | tail -25; adb shell dumpsys activity activities | grep -i ResumedActivity | head -2; adb shell ls -l /data/data/com.ahmed.studio/files/ ; }
-# Editor actions: the phrase split, the audio report and loudness normalization must be reachable.
 found=0
 SZ=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${SZ%x*}; H=${SZ#*x}
 dumped=0
@@ -139,6 +138,56 @@ dumpui() { # $1 = local file; 0 when a real dump landed
   rm -f "$1"
   return 1
 }
+# Markers, driven the way a person uses them: add a point, rename it, delete it.
+mark_tap() { # $1 = exact label; prints "x y" when the node is in the current dump
+python3 - "$1" <<'PY2'
+import re,sys
+want=sys.argv[1]
+try: x=open('mk.xml',encoding='utf8').read()
+except Exception: sys.exit(0)
+for n in re.findall(r'<node [^>]*>',x):
+    t=(re.search(r' text="([^"]*)"',n) or [None,''])[1]
+    if t==want:
+        m=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
+        if m:
+            b=list(map(int,m.groups())); print((b[0]+b[2])//2,(b[1]+b[3])//2); break
+PY2
+}
+if true; then
+  for i in 1 2 3; do adb shell input swipe $((W/2)) $((H/3)) $((W/2)) $((H*9/10)) 300; sleep 1; done
+  dumpui mk.xml || true
+  a=$(mark_tap "Add marker")
+  if [ -n "$a" ]; then
+    adb shell input tap $a; sleep 2; dumpui mk.xml || true
+    if grep -q 'No markers yet' mk.xml 2>/dev/null; then echo "Marker: adding did not show a marker in the list" | tee -a screens.txt; mk_add=fail; fail=1; else echo "Marker: list shows the new marker" | tee -a screens.txt; mk_add=ok; fi
+    r=$(mark_tap "Rename marker")
+    if [ -n "$r" ]; then
+      adb shell input tap $r; sleep 2; dumpui mk.xml || true
+      if grep -q 'android.widget.EditText' mk.xml 2>/dev/null; then echo "Marker: rename dialog opens with a text field" | tee -a screens.txt; mk_ren=ok; else echo "Marker: rename dialog did not open" | tee -a screens.txt; mk_ren=fail; fail=1; fi
+      adb shell input keyevent 4; sleep 1
+    else echo "Marker: rename button not reachable in the dump" | tee -a screens.txt; fi
+    m=$(mark_tap "Remove marker")
+    if [ -n "$m" ]; then
+      adb shell input tap $m; sleep 2; dumpui mk.xml || true
+      if grep -q 'Remove the marker' mk.xml 2>/dev/null; then echo "Marker: remove asks for confirmation" | tee -a screens.txt; mk_rem=ok; else echo "Marker: remove confirmation did not appear" | tee -a screens.txt; mk_rem=fail; fail=1; fi
+      c=$(mark_tap "Cancel")
+      [ -n "$c" ] && adb shell input tap $c; sleep 1
+    else echo "Marker: remove button not reachable in the dump" | tee -a screens.txt; fi
+  else echo "Marker: Add marker button not reachable in the dump" | tee -a screens.txt; fi
+fi
+# Marker recovery: the marker must survive the app being killed and the session restored.
+if [ -n "$a" ]; then
+  adb shell am force-stop com.ahmed.studio; sleep 2
+  adb shell monkey -p com.ahmed.studio -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 8
+  dumpui rec.xml || true
+  rs=$(mark_tap "Restore the last editing session")
+  if [ -n "$rs" ]; then
+    adb shell input tap $rs; sleep 10; dumpui rec.xml || true
+    if adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EditorActivity; then echo "Recovery: Editor reopened after a force-stop" | tee -a screens.txt; mk_rec=ok; else echo "Recovery: Editor did not reopen after restore" | tee -a screens.txt; mk_rec=fail; fail=1; fi
+    if grep -q 'No markers yet' rec.xml 2>/dev/null; then echo "Recovery: the marker did not survive the force-stop" | tee -a screens.txt; mk_rec=fail; fail=1; else echo "Recovery: the marker survived the force-stop" | tee -a screens.txt; fi
+  else echo "Recovery: restore button not found after relaunch" | tee -a screens.txt; fail=1; fi
+fi
+# Editor actions: the phrase split, the audio report and loudness normalization must be reachable.
 # Labels are collected across every dump in the scroll, because the actions section is taller than
 # one screen on the smaller emulators: a label that scrolls out of view must still count.
 : > eall.txt
@@ -179,55 +228,6 @@ for n in nodes[:45]:
     g=lambda k: (re.search(k+r'="([^"]*)"',n) or [None,''])[1]
     print(g('clickable'), g('class').split('.')[-1], repr(g('text'))[:40], g('bounds'))
 PY
-fi
-# Markers, driven the way a person uses them: add a point, rename it, delete it.
-mark_tap() { # $1 = exact label; prints "x y" when the node is in the current dump
-python3 - "$1" <<'PY2'
-import re,sys
-want=sys.argv[1]
-try: x=open('mk.xml',encoding='utf8').read()
-except Exception: sys.exit(0)
-for n in re.findall(r'<node [^>]*>',x):
-    t=(re.search(r' text="([^"]*)"',n) or [None,''])[1]
-    if t==want:
-        m=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
-        if m:
-            b=list(map(int,m.groups())); print((b[0]+b[2])//2,(b[1]+b[3])//2); break
-PY2
-}
-if [ "$found" = 1 ]; then
-  for i in 1 2 3; do adb shell input swipe $((W/2)) $((H/3)) $((W/2)) $((H*9/10)) 300; sleep 1; done
-  dumpui mk.xml || true
-  a=$(mark_tap "Add marker")
-  if [ -n "$a" ]; then
-    adb shell input tap $a; sleep 2; dumpui mk.xml || true
-    if grep -q 'No markers yet' mk.xml 2>/dev/null; then echo "Marker: adding did not show a marker in the list" | tee -a screens.txt; mk_add=fail; fail=1; else echo "Marker: list shows the new marker" | tee -a screens.txt; mk_add=ok; fi
-    r=$(mark_tap "Rename marker")
-    if [ -n "$r" ]; then
-      adb shell input tap $r; sleep 2; dumpui mk.xml || true
-      if grep -q 'android.widget.EditText' mk.xml 2>/dev/null; then echo "Marker: rename dialog opens with a text field" | tee -a screens.txt; mk_ren=ok; else echo "Marker: rename dialog did not open" | tee -a screens.txt; mk_ren=fail; fail=1; fi
-      adb shell input keyevent 4; sleep 1
-    else echo "Marker: rename button not reachable in the dump" | tee -a screens.txt; fi
-    m=$(mark_tap "Remove marker")
-    if [ -n "$m" ]; then
-      adb shell input tap $m; sleep 2; dumpui mk.xml || true
-      if grep -q 'Remove the marker' mk.xml 2>/dev/null; then echo "Marker: remove asks for confirmation" | tee -a screens.txt; mk_rem=ok; else echo "Marker: remove confirmation did not appear" | tee -a screens.txt; mk_rem=fail; fail=1; fi
-      c=$(mark_tap "Cancel")
-      [ -n "$c" ] && adb shell input tap $c; sleep 1
-    else echo "Marker: remove button not reachable in the dump" | tee -a screens.txt; fi
-  else echo "Marker: Add marker button not reachable in the dump" | tee -a screens.txt; fi
-fi
-# Marker recovery: the marker must survive the app being killed and the session restored.
-if [ "$found" = 1 ] && [ -n "$a" ]; then
-  adb shell am force-stop com.ahmed.studio; sleep 2
-  adb shell monkey -p com.ahmed.studio -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 8
-  dumpui rec.xml || true
-  rs=$(mark_tap "Restore the last editing session")
-  if [ -n "$rs" ]; then
-    adb shell input tap $rs; sleep 10; dumpui rec.xml || true
-    if adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EditorActivity; then echo "Recovery: Editor reopened after a force-stop" | tee -a screens.txt; mk_rec=ok; else echo "Recovery: Editor did not reopen after restore" | tee -a screens.txt; mk_rec=fail; fail=1; fi
-    if grep -q 'No markers yet' rec.xml 2>/dev/null; then echo "Recovery: the marker did not survive the force-stop" | tee -a screens.txt; mk_rec=fail; fail=1; else echo "Recovery: the marker survived the force-stop" | tee -a screens.txt; fi
-  else echo "Recovery: restore button not found after relaunch" | tee -a screens.txt; fail=1; fi
 fi
 for fx in denoise reverb; do
   adb logcat -c
