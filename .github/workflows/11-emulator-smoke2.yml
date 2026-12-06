@@ -1,0 +1,70 @@
+name: smoke2
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Build tag whose ci/ parts make the test APK
+        default: b28
+        required: true
+      script:
+        description: Smoke script path in the repo
+        default: ci/10-smoke.sh
+        required: true
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 30, 34, 35, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download x86_64 test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -e
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${{ github.repository }}/contents/ci" > list.json
+          jq -r '.[].name' list.json | grep -E "${BUILD}-apk\.part\.[0-3]$" | sort -t. -k3 -n > parts.txt || true
+          echo "parts for $BUILD:"; cat parts.txt
+          test "$(wc -l < parts.txt)" -eq 4
+          i=0
+          while read -r n; do
+            echo "fetching $n as part$i"
+            curl -fsSL -o "part$i" "https://github.com/${{ github.repository }}/raw/main/ci/$n"
+            i=$((i+1))
+          done < parts.txt
+          cat part0 part1 part2 part3 > app.apk
+          ls -l app.apk
+          sha256sum app.apk
+          unzip -l app.apk | head -4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          API: ${{ matrix.api }}
+          GH_TOKEN: ${{ github.token }}
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: bash ${{ inputs.script }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-api${{ matrix.api }}
+          path: |
+            shot-*.png
+            install.txt
+            crash.txt
+            a11y.txt
+            ui.xml
+            screens.txt
+            u-*.xml
