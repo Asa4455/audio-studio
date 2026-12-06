@@ -3,18 +3,27 @@
 set -u
 fail=0
 ok=1
-for n in 1-apk.part.0 2-apk.part.1 3-apk.part.2 4-apk.part.3; do
-  i=${n##*.}
-  curl -fsSL -o part$i "https://github.com/Asa4455/audio-studio/raw/main/ci/$n" || { ok=0; break; }
+# Which APK to test: the newest complete build set in ci/, named (index-)bN-apk.part.0..3.
+# A set missing any of its four parts is ignored, never half-used. Falls back to the fixed
+# names 1-apk.part.0..4-apk.part.3 used before build sets were versioned.
+LIST=$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN:-none}" "https://api.github.com/repos/Asa4455/audio-studio/contents/ci" 2>/dev/null || true)
+NAMES=$(echo "$LIST" | jq -r '.[].name' 2>/dev/null | grep -E '^([0-9]+-)?b[0-9]+-apk\.part\.[0-3]$' || true)
+BUILD=""
+for n in $(echo "$NAMES" | sed -nE 's/^([0-9]+-)?b([0-9]+)-apk\.part\.[0-3]$/\2/p' | sort -n -u); do
+  [ "$(echo "$NAMES" | grep -cE "^(.*-)?b${n}-apk\.part\.[0-3]$")" = 4 ] && BUILD=$n
 done
-if [ "$ok" = 0 ]; then
-  echo "fixed part names missing, asking the API which parts exist"
-  LIST=$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN:-none}" "https://api.github.com/repos/Asa4455/audio-studio/contents/ci")
-  ALL=$(echo "$LIST" | jq -r '.[].name' | grep -E 'apk\.part\.[0-3]$' || true)
+if [ -n "$BUILD" ]; then
+  echo "build set b$BUILD"
   for i in 0 1 2 3; do
-    MATCH=$(echo "$ALL" | grep -E "apk\.part\.$i$" | head -1)
-    [ -z "$MATCH" ] && { echo "PART $i not found"; exit 1; }
-    curl -fsSL -o part$i "https://github.com/Asa4455/audio-studio/raw/main/ci/$MATCH" || { echo "PART $i DOWNLOAD FAILED ($MATCH)"; exit 1; }
+    F=$(echo "$NAMES" | grep -E "^(.*-)?b${BUILD}-apk\.part\.${i}$" | head -1)
+    [ -z "$F" ] && { echo "PART $i missing for b$BUILD"; exit 1; }
+    curl -fsSL -o part$i "https://github.com/Asa4455/audio-studio/raw/main/ci/$F" || { echo "PART $i DOWNLOAD FAILED ($F)"; exit 1; }
+  done
+else
+  echo "no versioned build set, using the fixed part names"
+  for n in 1-apk.part.0 2-apk.part.1 3-apk.part.2 4-apk.part.3; do
+    i=${n##*.}
+    curl -fsSL -o part$i "https://github.com/Asa4455/audio-studio/raw/main/ci/$n" || { echo "PART $i DOWNLOAD FAILED ($n)"; exit 1; }
   done
 fi
 cat part0 part1 part2 part3 > app.apk
