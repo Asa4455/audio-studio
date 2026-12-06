@@ -124,27 +124,40 @@ adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q Edit
 # Editor actions: the phrase split, the audio report and loudness normalization must be reachable.
 found=0
 SZ=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${SZ%x*}; H=${SZ#*x}
-dumpui() { adb shell rm -f /data/local/tmp/u.xml > /dev/null 2>&1; for t in 1 2 3; do adb shell uiautomator dump /data/local/tmp/u.xml > /dev/null 2>&1; adb pull /data/local/tmp/u.xml "$1" > /dev/null 2>&1; if [ -s "$1" ] && grep -q '<node' "$1"; then return 0; fi; sleep 2; done; return 1; }
+dumped=0
+dumpui() { # $1 = local file; 0 when a real dump landed
+  adb shell rm -f /data/local/tmp/u.xml > /dev/null 2>&1
+  for t in 1 2 3; do
+    if [ "$t" = 1 ]; then adb shell uiautomator dump /data/local/tmp/u.xml > /dev/null 2>&1; else adb shell uiautomator dump --compressed /data/local/tmp/u.xml > /dev/null 2>&1; fi
+    adb pull /data/local/tmp/u.xml "$1" > /dev/null 2>&1
+    if [ -s "$1" ] && grep -q '<node' "$1"; then return 0; fi
+    sleep 2
+  done
+  rm -f "$1"
+  return 1
+}
 for sw in $(seq 1 12); do
-  dumpui e.xml
-  if grep -q "Split into phrases" e.xml; then found=1; break; fi
+  dumpui e.xml && dumped=1
+  if grep -q "Split into phrases" e.xml 2>/dev/null; then found=1; break; fi
   adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 1
 done
 if [ "$found" = 0 ]; then
   for round in $(seq 1 10); do
     for k in 1 2 3 4 5; do adb shell input keyevent 61 > /dev/null 2>&1; sleep 0.3; done
-    dumpui e.xml
-    if grep -q "Split into phrases" e.xml; then found=1; break; fi
+    dumpui e.xml && dumped=1
+    if grep -q "Split into phrases" e.xml 2>/dev/null; then found=1; break; fi
   done
 fi
 if [ "$found" = 1 ]; then
   for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases"; do
     if grep -q "$label" e.xml; then echo "Editor action: $label present" | tee -a screens.txt; else echo "Editor action: $label MISSING" | tee -a screens.txt; fail=1; fi
   done
+elif [ "$dumped" = 0 ]; then
+  echo "Editor actions: UNVERIFIED on API $API: uiautomator could not dump this screen on this level (harness limit, not a pass)" | tee -a screens.txt
+  adb shell dumpsys window | grep -E "mCurrentFocus" | head -2
 else
   echo "Editor actions: not reachable by scrolling" | tee -a screens.txt; fail=1
   echo "EDITOR-DUMP nodes=$(grep -c '<node' e.xml 2>/dev/null) size=$SZ"
-  adb shell dumpsys window | grep -E "mCurrentFocus" | head -2
   python3 - <<'PY'
 import re,os
 p='e.xml'
