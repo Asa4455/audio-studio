@@ -1,0 +1,83 @@
+name: smoke3
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Build tag whose ci/ parts make the test APK
+        default: b29
+        required: true
+      script:
+        description: Smoke script path in the repo
+        default: ci/10-smoke.sh
+        required: true
+      sha256:
+        description: Expected sha256 of the assembled APK (leave empty to skip)
+        default: ''
+        required: false
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 30, 34, 35, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download x86_64 test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -e
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${{ github.repository }}/contents/ci" > list.json
+          jq -r '.[] | "\(.size) \(.name)"' list.json > all.txt
+          echo "candidates for $BUILD:"
+          grep -E "[ -]${BUILD}-apk\.part\.[0-3]$" all.txt || true
+          for i in 0 1 2 3; do
+            CAND=$(grep -E "[ -]${BUILD}-apk\.part\.$i$" all.txt | sort -rn | head -1)
+            [ -z "$CAND" ] && { echo "PART $i not found for $BUILD"; exit 1; }
+            SZ=${CAND%% *}
+            N=${CAND#* }
+            echo "part$i <- $N ($SZ bytes)"
+            curl -fsSL -o "part$i" "https://github.com/${{ github.repository }}/raw/main/ci/$N"
+            GOT=$(stat -c%s "part$i")
+            [ "$GOT" = "$SZ" ] || { echo "part$i came back $GOT bytes, listing said $SZ"; exit 1; }
+          done
+          cat part0 part1 part2 part3 > app.apk
+          ls -l app.apk
+          SUM=$(sha256sum app.apk | cut -d' ' -f1)
+          echo "assembled sha256 $SUM"
+          if [ -n "${{ inputs.sha256 }}" ] && [ "$SUM" != "${{ inputs.sha256 }}" ]; then
+            echo "SHA MISMATCH: assembled $SUM, expected ${{ inputs.sha256 }}"
+            exit 1
+          fi
+          unzip -l app.apk | head -4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          API: ${{ matrix.api }}
+          GH_TOKEN: ${{ github.token }}
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: bash ${{ inputs.script }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-api${{ matrix.api }}
+          path: |
+            shot-*.png
+            install.txt
+            crash.txt
+            a11y.txt
+            ui.xml
+            screens.txt
+            u-*.xml
