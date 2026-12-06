@@ -303,4 +303,6 @@ else echo "Video: no clip available, skipped" | tee -a screens.txt; fi
 lm=""; for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report" "Add marker" "Next marker" "Rename marker" "Remove marker"; do grep -q "$label" eall.txt 2>/dev/null || lm="$lm[$label] "; done
 echo "Editor labels missing: ${lm:-none}" | tee -a screens.txt
 echo "Marker flow: add=$mk_add rename=$mk_ren remove=$mk_rem recovery=$mk_rec" | tee -a screens.txt
+echo "::notice title=Marker flow::add=$mk_add rename=$mk_ren remove=$mk_rem recovery=$mk_rec"
+echo "::notice title=Editor labels missing::${lm:-none}"
 exit $fail
