@@ -294,12 +294,32 @@ if [ -s t.mp4 ]; then
   adb shell "cp /data/local/tmp/t.mp4 /data/data/com.ahmed.studio/files/t.mp4; chown \$(stat -c %u /data/data/com.ahmed.studio) /data/data/com.ahmed.studio/files/t.mp4; chmod 666 /data/data/com.ahmed.studio/files/t.mp4; restorecon -R /data/data/com.ahmed.studio/files"
   adb logcat -c
   adb shell am force-stop com.ahmed.studio
-  adb shell am start -a android.intent.action.VIEW -d file:///data/data/com.ahmed.studio/files/t.mp4 -t video/mp4 -n com.ahmed.studio/.MainActivity > /dev/null 2>&1
-  sleep 20
-  adb shell am start -W -n com.ahmed.studio/.VideoActivity > /dev/null 2>&1; sleep 5
+  # The app opens this file directly and exports it straight to its own external files folder, so the
+  # export path is exercised end to end without a system file picker standing in the way.
+  VOUT=/sdcard/Android/data/com.ahmed.studio/files/out.mp4
+  adb shell rm -f $VOUT > /dev/null 2>&1
+  adb shell am start -n com.ahmed.studio/.MainActivity --es studio_open /data/data/com.ahmed.studio/files/t.mp4 --es studio_export out.mp4 > /dev/null 2>&1
+  sleep 12
   adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q VideoActivity && shotui Video || { echo "Video(loaded clip): NOT SHOWN" | tee -a screens.txt; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception" | tail -15; }
+  for i in $(seq 1 40); do adb shell "[ -s $VOUT ]" > /dev/null 2>&1 && break; sleep 3; done
+  adb pull $VOUT out.mp4 > /dev/null 2>&1 || true
+  if [ -s out.mp4 ]; then
+    osz=$(stat -c %s out.mp4)
+    if [ "$osz" -gt 20000 ]; then vexp="ok(size=$osz)"; else vexp="output-too-small($osz)"; fail=1; fi
+    if command -v ffmpeg > /dev/null 2>&1; then
+      ffmpeg -v error -i t.mp4 -map 0:v -f framemd5 - 2>/dev/null | grep -v '^#' | awk -F, '{gsub(/ /,"",$6); print $6}' > f_src.txt
+      ffmpeg -v error -i out.mp4 -map 0:v -f framemd5 - 2>/dev/null | grep -v '^#' | awk -F, '{gsub(/ /,"",$6); print $6}' > f_out.txt
+      fn=$(wc -l < f_src.txt)
+      if [ "$fn" -gt 0 ] && cmp -s f_src.txt f_out.txt; then vexp="$vexp,picture-identical(${fn}frames)"; else vexp="$vexp,picture-DIFFERS"; fail=1; fi
+    else vexp="$vexp,no-ffmpeg"; fi
+  else vexp="no-output-file"; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception|Transformer|MediaMuxer" | tail -15; fi
+  dumpui vd.xml || true
+  if grep -q "Since the original" vd.xml 2>/dev/null; then vexp="$vexp,report-shown"; else vexp="$vexp,report-MISSING"; fail=1; fi
   adb logcat -d -s AndroidRuntime:E | grep -q FATAL && { echo "Video: CRASH" | tee -a screens.txt; fail=1; } || echo "Video: no crash" | tee -a screens.txt
-else echo "Video: no clip available, skipped" | tee -a screens.txt; fi
+  echo "Video export: $vexp" | tee -a screens.txt
+  echo "::notice title=Video export::$vexp"
+else echo "Video: no clip available, skipped" | tee -a screens.txt; echo "::notice title=Video export::skipped"; fi
+lm=""; for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report" "Add marker" "Next marker" "Rename marker" "Remove marker"; do grep -q "$label" eall.txt 2>/dev/null || lm="$lm[$label] "; done
 # When labels are missing, the annotation itself carries the diagnosis: which activity is on top,
 # how big the collected dump was, what text it actually held, and any fatal runtime line.
 if [ -n "$lm" ]; then
@@ -309,7 +329,6 @@ if [ -n "$lm" ]; then
   tx=$(grep -o 'text="[^"]*"' eall.txt 2>/dev/null | head -14 | sed 's/text="//; s/"$//' | tr '\n' '|' | cut -c1-300)
   echo "::notice title=API $API editor diagnostic::resumed=${ract:-none} nodes=${ncount} fatal=${fat:-none} texts=${tx:-none}"
 fi
-lm=""; for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report" "Add marker" "Next marker" "Rename marker" "Remove marker"; do grep -q "$label" eall.txt 2>/dev/null || lm="$lm[$label] "; done
 echo "Editor labels missing: ${lm:-none}" | tee -a screens.txt
 echo "Marker flow: add=$mk_add rename=$mk_ren remove=$mk_rem recovery=$mk_rec" | tee -a screens.txt
 echo "::notice title=Marker flow::add=$mk_add rename=$mk_ren remove=$mk_rem recovery=$mk_rec"
