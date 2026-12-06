@@ -10,7 +10,9 @@ LIST=$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN:-none}" "https://api.gith
 NAMES=$(echo "$LIST" | jq -r '.[].name' 2>/dev/null | grep -E '^([0-9]+-)?b[0-9]+-apk\.part\.[0-3]$' || true)
 BUILD=""
 for n in $(echo "$NAMES" | sed -nE 's/^([0-9]+-)?b([0-9]+)-apk\.part\.[0-3]$/\2/p' | sort -n -u); do
-  [ "$(echo "$NAMES" | grep -cE "^(.*-)?b${n}-apk\.part\.[0-3]$")" = 4 ] && BUILD=$n
+  complete=1
+  for i in 0 1 2 3; do echo "$NAMES" | grep -qE "^(.*-)?b${n}-apk\.part\.${i}$" || complete=0; done
+  [ "$complete" = 1 ] && BUILD=$n
 done
 if [ -n "$BUILD" ]; then
   echo "build set b$BUILD"
@@ -139,7 +141,7 @@ dumpui() { # $1 = local file; 0 when a real dump landed
 # Labels are collected across every dump in the scroll, because the actions section is taller than
 # one screen on the smaller emulators: a label that scrolls out of view must still count.
 : > eall.txt
-allfound() { for l in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report"; do grep -q "$l" eall.txt 2>/dev/null || return 1; done; return 0; }
+allfound() { for l in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report" "Add marker" "Next marker"; do grep -q "$l" eall.txt 2>/dev/null || return 1; done; return 0; }
 fails=0
 for sw in $(seq 1 14); do
   if dumpui e.xml; then dumped=1; fails=0; cat e.xml >> eall.txt; else fails=$((fails+1)); fi
@@ -156,7 +158,7 @@ if [ "$found" = 0 ]; then
   done
 fi
 if [ "$found" = 1 ]; then
-  for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report"; do
+  for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report" "Add marker" "Next marker"; do
     if grep -q "$label" eall.txt; then echo "Editor action: $label present" | tee -a screens.txt; else echo "Editor action: $label MISSING" | tee -a screens.txt; fail=1; fi
   done
 elif [ "$dumped" = 0 ]; then
