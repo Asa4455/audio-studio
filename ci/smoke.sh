@@ -139,11 +139,11 @@ dumpui() { # $1 = local file; 0 when a real dump landed
   return 1
 }
 # Markers, driven the way a person uses them: add a point, rename it, delete it.
-mark_tap() { # $1 = exact label; prints "x y" when the node is in the current dump
-python3 - "$1" <<'PY2'
+mark_tap() { # $1 = exact label, $2 = dump file (default mk.xml); prints "x y" when the node is there
+python3 - "$1" "${2:-mk.xml}" <<'PY2'
 import re,sys
 want=sys.argv[1]
-try: x=open('mk.xml',encoding='utf8').read()
+try: x=open(sys.argv[2],encoding='utf8').read()
 except Exception: sys.exit(0)
 nodes=re.findall(r'<node [^>]*>',x)
 def bounds(n):
@@ -241,7 +241,7 @@ if [ -n "$a" ]; then
   rs=""
   for i in 1 2 3; do
     dumpui rec.xml || true
-    rs=$(mark_tap "Restore the last editing session")
+    rs=$(mark_tap "Restore the last editing session" rec.xml)
     [ -n "$rs" ] && break
     adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*3/10)) 400; sleep 1
   done
