@@ -138,7 +138,7 @@ if [ "$found" = 0 ]; then
   done
 fi
 if [ "$found" = 1 ]; then
-  for label in "Split into phrases" "Audio report" "Normalize loudness"; do
+  for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases"; do
     if grep -q "$label" e.xml; then echo "Editor action: $label present" | tee -a screens.txt; else echo "Editor action: $label MISSING" | tee -a screens.txt; fail=1; fi
   done
 else
