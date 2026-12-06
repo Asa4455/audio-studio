@@ -154,9 +154,13 @@ for n in re.findall(r'<node [^>]*>',x):
 PY2
 }
 if true; then
-  for i in 1 2 3; do adb shell input swipe $((W/2)) $((H/3)) $((W/2)) $((H*9/10)) 300; sleep 1; done
-  dumpui mk.xml || true
-  a=$(mark_tap "Add marker")
+  a=""
+  for i in $(seq 1 14); do
+    dumpui mk.xml || true
+    a=$(mark_tap "Add marker")
+    [ -n "$a" ] && break
+    adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 1
+  done
   if [ -n "$a" ]; then
     adb shell input tap $a; sleep 2; dumpui mk.xml || true
     if grep -q 'No markers yet' mk.xml 2>/dev/null; then echo "Marker: adding did not show a marker in the list" | tee -a screens.txt; mk_add=fail; fail=1; else echo "Marker: list shows the new marker" | tee -a screens.txt; mk_add=ok; fi
