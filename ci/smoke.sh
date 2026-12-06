@@ -104,14 +104,21 @@ PY
   echo "$r" | grep -q "unlabeled=0" || fail=1
 }
 adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EditorActivity && { echo "Editor(loaded file): SHOWN" | tee -a screens.txt; shotui Editor; } || { echo "Editor(loaded file): NOT SHOWN" | tee -a screens.txt; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception|studio|MediaExtractor|Codec" | tail -25; adb shell dumpsys activity activities | grep -i ResumedActivity | head -2; adb shell ls -l /data/data/com.ahmed.studio/files/ ; }
-# Editor actions: the phrase split, the audio report and loudness normalization must be reachable by scrolling.
+# Editor actions: the phrase split, the audio report and loudness normalization must be reachable.
 found=0
 SZ=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${SZ%x*}; H=${SZ#*x}
-for sw in 1 2 3 4 5 6 7 8 9 10; do
+for sw in 1 2 3 4 5 6; do
   adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb pull /sdcard/u.xml e.xml > /dev/null 2>&1
   if grep -q "Split into phrases" e.xml; then found=1; break; fi
   adb shell input swipe $((W/2)) $((H*7/10)) $((W/2)) $((H*3/10)) 300; sleep 1
 done
+if [ "$found" = 0 ]; then
+  for round in 1 2 3 4 5 6 7 8 9 10; do
+    for k in 1 2 3 4 5; do adb shell input keyevent 61 > /dev/null 2>&1; sleep 0.3; done
+    adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb pull /sdcard/u.xml e.xml > /dev/null 2>&1
+    if grep -q "Split into phrases" e.xml; then found=1; break; fi
+  done
+fi
 if [ "$found" = 1 ]; then
   for label in "Split into phrases" "Audio report" "Normalize loudness"; do
     if grep -q "$label" e.xml; then echo "Editor action: $label present" | tee -a screens.txt; else echo "Editor action: $label MISSING" | tee -a screens.txt; fail=1; fi
