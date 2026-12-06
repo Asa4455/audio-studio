@@ -285,6 +285,7 @@ adb shell am start -W -n com.ahmed.studio/.BatchActivity > /dev/null 2>&1; sleep
 adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q BatchActivity && shotui Batch || { echo "Batch: NOT SHOWN" | tee -a screens.txt; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception" | tail -15; }
 adb logcat -d -s AndroidRuntime:E | grep -q FATAL && { echo "Batch: CRASH" | tee -a screens.txt; fail=1; } || echo "Batch: no crash" | tee -a screens.txt
 # Video screen: make a 3 s test clip (picture + tone), open it, then open the video screen.
+command -v ffmpeg > /dev/null 2>&1 || { sudo apt-get update -qq > /dev/null 2>&1 && sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1; }
 if ! ffmpeg -loglevel error -y -f lavfi -i testsrc=size=320x240:rate=15:duration=3 -f lavfi -i sine=frequency=300:duration=3 -c:v mpeg4 -c:a aac -shortest t.mp4 2>/dev/null; then
   echo "Video: ffmpeg missing, using the checked-in test clip" | tee -a screens.txt
   curl -fsSL -o t.mp4 https://github.com/Asa4455/audio-studio/raw/main/ci/test.mp4 || rm -f t.mp4
@@ -301,7 +302,15 @@ if [ -s t.mp4 ]; then
   adb shell am start -n com.ahmed.studio/.MainActivity --es studio_open /data/data/com.ahmed.studio/files/t.mp4 --es studio_export out.mp4 > /dev/null 2>&1
   sleep 12
   adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q VideoActivity && shotui Video || { echo "Video(loaded clip): NOT SHOWN" | tee -a screens.txt; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception" | tail -15; }
-  for i in $(seq 1 40); do adb shell "[ -s $VOUT ]" > /dev/null 2>&1 && break; sleep 3; done
+  last=-1
+  for i in $(seq 1 40); do
+    cur=$(adb shell "stat -c %s $VOUT 2>/dev/null || echo 0" 2>/dev/null | tr -d '\r')
+    [ -z "$cur" ] && cur=0
+    if [ "$cur" -gt 20000 ] && [ "$cur" = "$last" ]; then break; fi
+    last=$cur
+    sleep 3
+  done
+  sleep 3
   adb pull $VOUT out.mp4 > /dev/null 2>&1 || true
   if [ -s out.mp4 ]; then
     osz=$(stat -c %s out.mp4)
@@ -314,7 +323,14 @@ if [ -s t.mp4 ]; then
     else vexp="$vexp,no-ffmpeg"; fi
   else vexp="no-output-file"; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception|Transformer|MediaMuxer" | tail -15; fi
   dumpui vd.xml || true
-  if grep -q "Since the original" vd.xml 2>/dev/null; then vexp="$vexp,report-shown"; else vexp="$vexp,report-MISSING"; fail=1; fi
+  if grep -q "Since the original" vd.xml 2>/dev/null; then vexp="$vexp,report-shown"
+  else
+    vexp="$vexp,report-MISSING"; fail=1
+    ract=$(adb shell dumpsys activity activities | grep -i ResumedActivity | head -1 | tr -d '\r' | sed 's/^ *//' | cut -c1-90)
+    saved=$(grep -c 'saved' vd.xml 2>/dev/null || echo 0)
+    vtx=$(grep -o 'text="[^"]*"' vd.xml 2>/dev/null | tail -8 | sed 's/text="//; s/"$//' | tr '\n' '|' | cut -c1-260)
+    vexp="$vexp[resumed=$ract saved=$saved texts=$vtx]"
+  fi
   adb logcat -d -s AndroidRuntime:E | grep -q FATAL && { echo "Video: CRASH" | tee -a screens.txt; fail=1; } || echo "Video: no crash" | tee -a screens.txt
   echo "Video export: $vexp" | tee -a screens.txt
   echo "::notice title=Video export::$vexp"
