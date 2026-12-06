@@ -21,6 +21,7 @@ cat part0 part1 part2 part3 > app.apk
 ls -l app.apk
 adb install -r app.apk > install.txt 2>&1; cat install.txt
 grep -q Success install.txt || { echo "INSTALL FAILED"; fail=1; }
+for st in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $st 0 > /dev/null 2>&1; done
 adb shell monkey -p com.ahmed.studio -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 sleep 15
 adb exec-out screencap -p > shot-$API.png
@@ -114,15 +115,16 @@ adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q Edit
 # Editor actions: the phrase split, the audio report and loudness normalization must be reachable.
 found=0
 SZ=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${SZ%x*}; H=${SZ#*x}
-for sw in 1 2 3 4 5 6; do
-  adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb pull /sdcard/u.xml e.xml > /dev/null 2>&1
+dumpui() { adb shell rm -f /sdcard/u.xml > /dev/null 2>&1; for t in 1 2 3; do adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb pull /sdcard/u.xml "$1" > /dev/null 2>&1; if [ -s "$1" ] && grep -q '<node' "$1"; then return 0; fi; sleep 2; done; return 1; }
+for sw in $(seq 1 12); do
+  dumpui e.xml
   if grep -q "Split into phrases" e.xml; then found=1; break; fi
-  adb shell input swipe $((W/2)) $((H*7/10)) $((W/2)) $((H*3/10)) 300; sleep 1
+  adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 1
 done
 if [ "$found" = 0 ]; then
-  for round in 1 2 3 4 5 6 7 8 9 10; do
+  for round in $(seq 1 10); do
     for k in 1 2 3 4 5; do adb shell input keyevent 61 > /dev/null 2>&1; sleep 0.3; done
-    adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb pull /sdcard/u.xml e.xml > /dev/null 2>&1
+    dumpui e.xml
     if grep -q "Split into phrases" e.xml; then found=1; break; fi
   done
 fi
@@ -130,7 +132,21 @@ if [ "$found" = 1 ]; then
   for label in "Split into phrases" "Audio report" "Normalize loudness"; do
     if grep -q "$label" e.xml; then echo "Editor action: $label present" | tee -a screens.txt; else echo "Editor action: $label MISSING" | tee -a screens.txt; fail=1; fi
   done
-else echo "Editor actions: not reachable by scrolling" | tee -a screens.txt; fail=1; fi
+else
+  echo "Editor actions: not reachable by scrolling" | tee -a screens.txt; fail=1
+  echo "EDITOR-DUMP nodes=$(grep -c '<node' e.xml 2>/dev/null) size=$SZ"
+  adb shell dumpsys window | grep -E "mCurrentFocus" | head -2
+  python3 - <<'PY'
+import re,os
+p='e.xml'
+x=open(p,encoding='utf8').read() if os.path.exists(p) else ''
+nodes=re.findall(r'<node [^>]*>',x)
+print('DUMPNODES=%d'%len(nodes))
+for n in nodes[:45]:
+    g=lambda k: (re.search(k+r'="([^"]*)"',n) or [None,''])[1]
+    print(g('clickable'), g('class').split('.')[-1], repr(g('text'))[:40], g('bounds'))
+PY
+fi
 for fx in denoise reverb; do
   adb logcat -c
   adb shell am start -W -n com.ahmed.studio/.EffectActivity --es fx $fx > /dev/null 2>&1; sleep 3
