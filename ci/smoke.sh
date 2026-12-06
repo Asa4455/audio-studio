@@ -179,6 +179,43 @@ for n in nodes[:45]:
     print(g('clickable'), g('class').split('.')[-1], repr(g('text'))[:40], g('bounds'))
 PY
 fi
+# Markers, driven the way a person uses them: add a point, rename it, delete it.
+mark_tap() { # $1 = exact label; prints "x y" when the node is in the current dump
+python3 - "$1" <<'PY2'
+import re,sys
+want=sys.argv[1]
+try: x=open('mk.xml',encoding='utf8').read()
+except Exception: sys.exit(0)
+for n in re.findall(r'<node [^>]*>',x):
+    t=(re.search(r' text="([^"]*)"',n) or [None,''])[1]
+    if t==want:
+        m=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
+        if m:
+            b=list(map(int,m.groups())); print((b[0]+b[2])//2,(b[1]+b[3])//2); break
+PY2
+}
+if [ "$found" = 1 ]; then
+  for i in 1 2 3; do adb shell input swipe $((W/2)) $((H/3)) $((W/2)) $((H*9/10)) 300; sleep 1; done
+  dumpui mk.xml || true
+  a=$(mark_tap "Add marker")
+  if [ -n "$a" ]; then
+    adb shell input tap $a; sleep 2; dumpui mk.xml || true
+    if grep -q 'No markers yet' mk.xml 2>/dev/null; then echo "Marker: adding did not show a marker in the list" | tee -a screens.txt; fail=1; else echo "Marker: list shows the new marker" | tee -a screens.txt; fi
+    r=$(mark_tap "Rename marker")
+    if [ -n "$r" ]; then
+      adb shell input tap $r; sleep 2; dumpui mk.xml || true
+      if grep -q 'android.widget.EditText' mk.xml 2>/dev/null; then echo "Marker: rename dialog opens with a text field" | tee -a screens.txt; else echo "Marker: rename dialog did not open" | tee -a screens.txt; fail=1; fi
+      adb shell input keyevent 4; sleep 1
+    else echo "Marker: rename button not reachable in the dump" | tee -a screens.txt; fi
+    m=$(mark_tap "Remove marker")
+    if [ -n "$m" ]; then
+      adb shell input tap $m; sleep 2; dumpui mk.xml || true
+      if grep -q 'Remove the marker' mk.xml 2>/dev/null; then echo "Marker: remove asks for confirmation" | tee -a screens.txt; else echo "Marker: remove confirmation did not appear" | tee -a screens.txt; fail=1; fi
+      c=$(mark_tap "Cancel")
+      [ -n "$c" ] && adb shell input tap $c; sleep 1
+    else echo "Marker: remove button not reachable in the dump" | tee -a screens.txt; fi
+  else echo "Marker: Add marker button not reachable in the dump" | tee -a screens.txt; fi
+fi
 for fx in denoise reverb; do
   adb logcat -c
   adb shell am start -W -n com.ahmed.studio/.EffectActivity --es fx $fx > /dev/null 2>&1; sleep 3
