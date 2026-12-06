@@ -145,12 +145,24 @@ import re,sys
 want=sys.argv[1]
 try: x=open('mk.xml',encoding='utf8').read()
 except Exception: sys.exit(0)
-for n in re.findall(r'<node [^>]*>',x):
+nodes=re.findall(r'<node [^>]*>',x)
+def bounds(n):
+    m=re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',n)
+    if not m: return None
+    b=list(map(int,m.groups()))
+    if b[2]-b[0] < 2 or b[3]-b[1] < 2: return None
+    return b
+for i,n in enumerate(nodes):
     t=(re.search(r' text="([^"]*)"',n) or [None,''])[1]
-    if t==want:
-        m=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
-        if m:
-            b=list(map(int,m.groups())); print((b[0]+b[2])//2,(b[1]+b[3])//2); break
+    if t!=want: continue
+    b=bounds(n)
+    if b is None:
+        for j in range(i-1,-1,-1):
+            if 'clickable="true"' in nodes[j]:
+                b=bounds(nodes[j])
+                if b: break
+    if b:
+        print((b[0]+b[2])//2,(b[1]+b[3])//2); break
 PY2
 }
 if true; then
