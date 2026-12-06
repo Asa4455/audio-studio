@@ -136,16 +136,17 @@ dumpui() { # $1 = local file; 0 when a real dump landed
   rm -f "$1"
   return 1
 }
-for sw in $(seq 1 12); do
+allfound() { for l in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases"; do grep -q "$l" e.xml 2>/dev/null || return 1; done; return 0; }
+for sw in $(seq 1 14); do
   dumpui e.xml && dumped=1
-  if grep -q "Split into phrases" e.xml 2>/dev/null; then found=1; break; fi
+  if allfound; then found=1; break; fi
   adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 1
 done
 if [ "$found" = 0 ]; then
   for round in $(seq 1 10); do
     for k in 1 2 3 4 5; do adb shell input keyevent 61 > /dev/null 2>&1; sleep 0.3; done
     dumpui e.xml && dumped=1
-    if grep -q "Split into phrases" e.xml 2>/dev/null; then found=1; break; fi
+    if allfound; then found=1; break; fi
   done
 fi
 if [ "$found" = 1 ]; then
