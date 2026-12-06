@@ -137,15 +137,18 @@ dumpui() { # $1 = local file; 0 when a real dump landed
   return 1
 }
 allfound() { for l in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice"; do grep -q "$l" e.xml 2>/dev/null || return 1; done; return 0; }
+fails=0
 for sw in $(seq 1 14); do
-  dumpui e.xml && dumped=1
+  if dumpui e.xml; then dumped=1; fails=0; else fails=$((fails+1)); fi
   if allfound; then found=1; break; fi
+  if [ "$fails" -ge 3 ]; then echo "dumps keep failing on this API level, stopping the scroll"; break; fi
   adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 1
 done
 if [ "$found" = 0 ]; then
-  for round in $(seq 1 10); do
+  rounds=10; [ "$dumped" = 0 ] && rounds=2
+  for round in $(seq 1 $rounds); do
     for k in 1 2 3 4 5; do adb shell input keyevent 61 > /dev/null 2>&1; sleep 0.3; done
-    dumpui e.xml && dumped=1
+    if dumpui e.xml; then dumped=1; else [ "$dumped" = 0 ] && break; fi
     if allfound; then found=1; break; fi
   done
 fi
