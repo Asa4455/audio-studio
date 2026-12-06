@@ -168,7 +168,7 @@ if true; then
     if [ -n "$r" ]; then
       adb shell input tap $r; sleep 2; dumpui mk.xml || true
       if grep -q 'android.widget.EditText' mk.xml 2>/dev/null; then echo "Marker: rename dialog opens with a text field" | tee -a screens.txt; mk_ren=ok; else echo "Marker: rename dialog did not open" | tee -a screens.txt; mk_ren=fail; fail=1; fi
-      adb shell input keyevent 4; sleep 1
+      adb shell input keyevent 4; sleep 2; dumpui mk.xml || true
     else echo "Marker: rename button not reachable in the dump" | tee -a screens.txt; fi
     m=$(mark_tap "Remove marker")
     if [ -n "$m" ]; then
@@ -179,18 +179,7 @@ if true; then
     else echo "Marker: remove button not reachable in the dump" | tee -a screens.txt; fi
   else echo "Marker: Add marker button not reachable in the dump" | tee -a screens.txt; fi
 fi
-# Marker recovery: the marker must survive the app being killed and the session restored.
-if [ -n "$a" ]; then
-  adb shell am force-stop com.ahmed.studio; sleep 2
-  adb shell monkey -p com.ahmed.studio -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 8
-  dumpui rec.xml || true
-  rs=$(mark_tap "Restore the last editing session")
-  if [ -n "$rs" ]; then
-    adb shell input tap $rs; sleep 10; dumpui rec.xml || true
-    if adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EditorActivity; then echo "Recovery: Editor reopened after a force-stop" | tee -a screens.txt; mk_rec=ok; else echo "Recovery: Editor did not reopen after restore" | tee -a screens.txt; mk_rec=fail; fail=1; fi
-    if grep -q 'No markers yet' rec.xml 2>/dev/null; then echo "Recovery: the marker did not survive the force-stop" | tee -a screens.txt; mk_rec=fail; fail=1; else echo "Recovery: the marker survived the force-stop" | tee -a screens.txt; fi
-  else echo "Recovery: restore button not found after relaunch" | tee -a screens.txt; fail=1; fi
-fi
+adb shell am start -n com.ahmed.studio/.EditorActivity > /dev/null 2>&1; sleep 5
 # Editor actions: the phrase split, the audio report and loudness normalization must be reachable.
 # Labels are collected across every dump in the scroll, because the actions section is taller than
 # one screen on the smaller emulators: a label that scrolls out of view must still count.
@@ -232,6 +221,23 @@ for n in nodes[:45]:
     g=lambda k: (re.search(k+r'="([^"]*)"',n) or [None,''])[1]
     print(g('clickable'), g('class').split('.')[-1], repr(g('text'))[:40], g('bounds'))
 PY
+fi
+# Marker recovery: the marker must survive the app being killed and the session restored.
+if [ -n "$a" ]; then
+  adb shell am force-stop com.ahmed.studio; sleep 2
+  adb shell monkey -p com.ahmed.studio -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 8
+  rs=""
+  for i in 1 2 3; do
+    dumpui rec.xml || true
+    rs=$(mark_tap "Restore the last editing session")
+    [ -n "$rs" ] && break
+    adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*3/10)) 400; sleep 1
+  done
+  if [ -n "$rs" ]; then
+    adb shell input tap $rs; sleep 10; dumpui rec.xml || true
+    if adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EditorActivity; then echo "Recovery: Editor reopened after a force-stop" | tee -a screens.txt; mk_rec=ok; else echo "Recovery: Editor did not reopen after restore" | tee -a screens.txt; mk_rec=fail; fail=1; fi
+    if grep -q 'No markers yet' rec.xml 2>/dev/null; then echo "Recovery: the marker did not survive the force-stop" | tee -a screens.txt; mk_rec=fail; fail=1; else echo "Recovery: the marker survived the force-stop" | tee -a screens.txt; fi
+  else echo "Recovery: restore button not found after relaunch" | tee -a screens.txt; mk_rec=missing; fail=1; fi
 fi
 for fx in denoise reverb; do
   adb logcat -c
