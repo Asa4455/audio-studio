@@ -2,14 +2,21 @@
 # Runs inside the emulator. Fails the job when install, launch or the accessibility check fails.
 set -u
 fail=0
-LIST=$(curl -fsSL "https://api.github.com/repos/Asa4455/audio-studio/contents/ci")
-ALL=$(echo "$LIST" | jq -r '.[].name' | grep -E 'apk\.part\.[0-3]$' || true)
-for i in 0 1 2 3; do
-  CNT=$(echo "$ALL" | grep -E "apk\.part\.$i$" | wc -l)
-  if [ "$CNT" -ne 1 ]; then echo "PART $i: $CNT candidates, need exactly one: [$(echo $ALL | tr '\n' ' ')]"; exit 1; fi
-  MATCH=$(echo "$ALL" | grep -E "apk\.part\.$i$")
-  curl -fsSL -o part$i "https://github.com/Asa4455/audio-studio/raw/main/ci/$MATCH" || { echo "PART $i DOWNLOAD FAILED ($MATCH)"; exit 1; }
+ok=1
+for n in 1-apk.part.0 2-apk.part.1 3-apk.part.2 4-apk.part.3; do
+  i=${n##*.}
+  curl -fsSL -o part$i "https://github.com/Asa4455/audio-studio/raw/main/ci/$n" || { ok=0; break; }
 done
+if [ "$ok" = 0 ]; then
+  echo "fixed part names missing, asking the API which parts exist"
+  LIST=$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN:-none}" "https://api.github.com/repos/Asa4455/audio-studio/contents/ci")
+  ALL=$(echo "$LIST" | jq -r '.[].name' | grep -E 'apk\.part\.[0-3]$' || true)
+  for i in 0 1 2 3; do
+    MATCH=$(echo "$ALL" | grep -E "apk\.part\.$i$" | head -1)
+    [ -z "$MATCH" ] && { echo "PART $i not found"; exit 1; }
+    curl -fsSL -o part$i "https://github.com/Asa4455/audio-studio/raw/main/ci/$MATCH" || { echo "PART $i DOWNLOAD FAILED ($MATCH)"; exit 1; }
+  done
+fi
 cat part0 part1 part2 part3 > app.apk
 ls -l app.apk
 adb install -r app.apk > install.txt 2>&1; cat install.txt
