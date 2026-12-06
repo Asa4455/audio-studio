@@ -141,7 +141,7 @@ dumpui() { # $1 = local file; 0 when a real dump landed
 # Labels are collected across every dump in the scroll, because the actions section is taller than
 # one screen on the smaller emulators: a label that scrolls out of view must still count.
 : > eall.txt
-allfound() { for l in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report" "Add marker" "Next marker"; do grep -q "$l" eall.txt 2>/dev/null || return 1; done; return 0; }
+allfound() { for l in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report" "Add marker" "Next marker" "Rename marker" "Remove marker"; do grep -q "$l" eall.txt 2>/dev/null || return 1; done; return 0; }
 fails=0
 for sw in $(seq 1 14); do
   if dumpui e.xml; then dumped=1; fails=0; cat e.xml >> eall.txt; else fails=$((fails+1)); fi
@@ -158,7 +158,7 @@ if [ "$found" = 0 ]; then
   done
 fi
 if [ "$found" = 1 ]; then
-  for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report" "Add marker" "Next marker"; do
+  for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report" "Add marker" "Next marker" "Rename marker" "Remove marker"; do
     if grep -q "$label" eall.txt; then echo "Editor action: $label present" | tee -a screens.txt; else echo "Editor action: $label MISSING" | tee -a screens.txt; fail=1; fi
   done
 elif [ "$dumped" = 0 ]; then
