@@ -322,12 +322,16 @@ if [ -s t.mp4 ]; then
       if [ "$fn" -gt 0 ] && cmp -s f_src.txt f_out.txt; then vexp="$vexp,picture-identical(${fn}frames)"; else vexp="$vexp,picture-DIFFERS"; fail=1; fi
     else vexp="$vexp,no-ffmpeg"; fi
   else vexp="no-output-file"; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception|Transformer|MediaMuxer" | tail -15; fi
+  adb shell input swipe 540 1600 540 400 300 > /dev/null 2>&1; sleep 1
+  adb shell input swipe 540 1600 540 400 300 > /dev/null 2>&1; sleep 1
   dumpui vd.xml || true
+  adb pull /sdcard/Android/data/com.ahmed.studio/files/out-report.txt rep.txt > /dev/null 2>&1 || true
+  if grep -q "Since the original" rep.txt 2>/dev/null; then vexp="$vexp,report-file-ok"; else vexp="$vexp,report-file-MISSING"; fail=1; fi
   if grep -q "Since the original" vd.xml 2>/dev/null; then vexp="$vexp,report-shown"
   else
     vexp="$vexp,report-MISSING"; fail=1
     ract=$(adb shell dumpsys activity activities | grep -i ResumedActivity | head -1 | tr -d '\r' | sed 's/^ *//' | cut -c1-90)
-    saved=$(grep -c 'saved' vd.xml 2>/dev/null || echo 0)
+    saved=$(grep -ci 'Saved' vd.xml 2>/dev/null || echo 0)
     vtx=$(grep -o 'text="[^"]*"' vd.xml 2>/dev/null | tail -8 | sed 's/text="//; s/"$//' | tr '\n' '|' | cut -c1-260)
     vexp="$vexp[resumed=$ract saved=$saved texts=$vtx]"
   fi
