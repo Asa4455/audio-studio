@@ -136,7 +136,7 @@ dumpui() { # $1 = local file; 0 when a real dump landed
   rm -f "$1"
   return 1
 }
-allfound() { for l in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases"; do grep -q "$l" e.xml 2>/dev/null || return 1; done; return 0; }
+allfound() { for l in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice"; do grep -q "$l" e.xml 2>/dev/null || return 1; done; return 0; }
 for sw in $(seq 1 14); do
   dumpui e.xml && dumped=1
   if allfound; then found=1; break; fi
@@ -150,7 +150,7 @@ if [ "$found" = 0 ]; then
   done
 fi
 if [ "$found" = 1 ]; then
-  for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases"; do
+  for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice"; do
     if grep -q "$label" e.xml; then echo "Editor action: $label present" | tee -a screens.txt; else echo "Editor action: $label MISSING" | tee -a screens.txt; fail=1; fi
   done
 elif [ "$dumped" = 0 ]; then
