@@ -221,5 +221,6 @@ if [ -s t.mp4 ]; then
   adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q VideoActivity && shotui Video || { echo "Video(loaded clip): NOT SHOWN" | tee -a screens.txt; fail=1; adb logcat -d | grep -iE "AndroidRuntime|Exception" | tail -15; }
   adb logcat -d -s AndroidRuntime:E | grep -q FATAL && { echo "Video: CRASH" | tee -a screens.txt; fail=1; } || echo "Video: no crash" | tee -a screens.txt
 else echo "Video: no clip available, skipped" | tee -a screens.txt; fi
-echo "Editor labels missing: $(tr '\n' ' ' < missing.txt 2>/dev/null || true)" | tee -a screens.txt
+lm=""; for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report" "Add marker" "Next marker" "Rename marker" "Remove marker"; do grep -q "$label" eall.txt 2>/dev/null || lm="$lm[$label] "; done
+echo "Editor labels missing: ${lm:-none}" | tee -a screens.txt
 exit $fail
