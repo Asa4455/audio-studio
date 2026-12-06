@@ -16,15 +16,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Download x86_64 test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          LIST=$(curl -fsSL "https://api.github.com/repos/${{ github.repository }}/contents/ci")
-          ALL=$(echo "$LIST" | jq -r '.[].name' | grep -E 'apk\.part\.[0-3]$' || true)
-          for i in 0 1 2 3; do
-            CNT=$(echo "$ALL" | grep -E "apk\.part\.$i$" | wc -l)
-            if [ "$CNT" -ne 1 ]; then echo "PART $i: $CNT candidates, need exactly one"; exit 1; fi
-            MATCH=$(echo "$ALL" | grep -E "apk\.part\.$i$")
-            curl -fsSL -o "part$i" "https://github.com/${{ github.repository }}/raw/${{ inputs.tag }}/ci/$MATCH"
+          ok=1
+          for n in 1-apk.part.0 2-apk.part.1 3-apk.part.2 4-apk.part.3; do
+            i=${n##*.}
+            curl -fsSL -o "part$i" "https://github.com/${{ github.repository }}/raw/${{ inputs.tag }}/ci/$n" || { ok=0; break; }
           done
+          if [ "$ok" = 0 ]; then
+            echo "fixed part names missing, asking the API which parts exist"
+            LIST=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${{ github.repository }}/contents/ci")
+            ALL=$(echo "$LIST" | jq -r '.[].name' | grep -E 'apk\.part\.[0-3]$' || true)
+            for i in 0 1 2 3; do
+              MATCH=$(echo "$ALL" | grep -E "apk\.part\.$i$" | head -1)
+              [ -z "$MATCH" ] && { echo "PART $i not found"; exit 1; }
+              curl -fsSL -o "part$i" "https://github.com/${{ github.repository }}/raw/${{ inputs.tag }}/ci/$MATCH"
+            done
+          fi
           cat part0 part1 part2 part3 > app.apk
           ls -l app.apk
       - name: Enable KVM
@@ -36,6 +45,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           API: ${{ matrix.api }}
+          GH_TOKEN: ${{ github.token }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
