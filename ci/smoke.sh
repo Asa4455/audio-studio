@@ -31,7 +31,7 @@ adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -4 | te
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -3 | tee -a resumed.txt
 grep -q "com.ahmed.studio" resumed.txt || { echo "APP NOT IN FOREGROUND"; fail=1; }
 adb shell wm density > density.txt 2>&1
-adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1
+adb shell uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1; adb pull /data/local/tmp/ui.xml ui.xml > /dev/null 2>&1
 python3 - <<'PY' > a11y.txt
 import re,sys
 x=open('ui.xml',encoding='utf8').read() if __import__('os').path.exists('ui.xml') else ''
@@ -60,7 +60,7 @@ for act in SettingsActivity LanguagesActivity ModelsActivity RecipeActivity Reco
   adb shell am start -W -n com.ahmed.studio/.$act > start-$act.txt 2>&1
   sleep 3
   adb exec-out screencap -p > shot-$API-$act.png
-  adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb pull /sdcard/u.xml u-$act.xml > /dev/null 2>&1
+  adb shell uiautomator dump /data/local/tmp/u.xml > /dev/null 2>&1; adb pull /data/local/tmp/u.xml u-$act.xml > /dev/null 2>&1
   adb logcat -d -s AndroidRuntime:E | grep -q FATAL && { echo "$act: CRASH" | tee -a screens.txt; fail=1; continue; }
   adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q "$act" || { echo "$act: NOT SHOWN" | tee -a screens.txt; fail=1; continue; }
   r=$(ACT=$act python3 - <<'PY'
@@ -94,7 +94,7 @@ adb shell am start -a android.intent.action.VIEW -d file:///data/data/com.ahmed.
 sleep 20
 shotui() { # name
   adb exec-out screencap -p > shot-$API-$1.png
-  adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb pull /sdcard/u.xml u-$1.xml > /dev/null 2>&1
+  adb shell uiautomator dump /data/local/tmp/u.xml > /dev/null 2>&1; adb pull /data/local/tmp/u.xml u-$1.xml > /dev/null 2>&1
   adb logcat -d -s AndroidRuntime:E | grep -q FATAL && { echo "$1: CRASH" | tee -a screens.txt; fail=1; return; }
   r=$(NAME=$1 python3 - <<'PY'
 import re,os
@@ -115,7 +115,7 @@ adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q Edit
 # Editor actions: the phrase split, the audio report and loudness normalization must be reachable.
 found=0
 SZ=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${SZ%x*}; H=${SZ#*x}
-dumpui() { adb shell rm -f /sdcard/u.xml > /dev/null 2>&1; for t in 1 2 3; do adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb pull /sdcard/u.xml "$1" > /dev/null 2>&1; if [ -s "$1" ] && grep -q '<node' "$1"; then return 0; fi; sleep 2; done; return 1; }
+dumpui() { adb shell rm -f /data/local/tmp/u.xml > /dev/null 2>&1; for t in 1 2 3; do adb shell uiautomator dump /data/local/tmp/u.xml > /dev/null 2>&1; adb pull /data/local/tmp/u.xml "$1" > /dev/null 2>&1; if [ -s "$1" ] && grep -q '<node' "$1"; then return 0; fi; sleep 2; done; return 1; }
 for sw in $(seq 1 12); do
   dumpui e.xml
   if grep -q "Split into phrases" e.xml; then found=1; break; fi
@@ -152,7 +152,7 @@ for fx in denoise reverb; do
   adb shell am start -W -n com.ahmed.studio/.EffectActivity --es fx $fx > /dev/null 2>&1; sleep 3
   adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EffectActivity || { echo "Effect-$fx: NOT SHOWN" | tee -a screens.txt; fail=1; continue; }
   shotui Effect-$fx
-  for sw in 1 2 3 4 5 6 7 8; do adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb pull /sdcard/u.xml p.xml > /dev/null 2>&1; grep -q 'text="Preview"' p.xml && break; SZ=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${SZ%x*}; H=${SZ#*x}; adb shell input swipe $((W/2)) $((H*7/10)) $((W/2)) $((H*3/10)) 300; sleep 1; done
+  for sw in 1 2 3 4 5 6 7 8; do adb shell uiautomator dump /data/local/tmp/u.xml > /dev/null 2>&1; adb pull /data/local/tmp/u.xml p.xml > /dev/null 2>&1; grep -q 'text="Preview"' p.xml && break; SZ=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${SZ%x*}; H=${SZ#*x}; adb shell input swipe $((W/2)) $((H*7/10)) $((W/2)) $((H*3/10)) 300; sleep 1; done
   xy=$(python3 - <<'PY'
 import re
 x=open('p.xml',encoding='utf8').read()
