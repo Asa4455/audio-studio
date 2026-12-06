@@ -237,7 +237,14 @@ if [ -n "$a" ]; then
     adb shell input tap $rs; sleep 10; dumpui rec.xml || true
     if adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EditorActivity; then echo "Recovery: Editor reopened after a force-stop" | tee -a screens.txt; mk_rec=ok; else echo "Recovery: Editor did not reopen after restore" | tee -a screens.txt; mk_rec=fail; fail=1; fi
     if grep -q 'No markers yet' rec.xml 2>/dev/null; then echo "Recovery: the marker did not survive the force-stop" | tee -a screens.txt; mk_rec=fail; fail=1; else echo "Recovery: the marker survived the force-stop" | tee -a screens.txt; fi
-  else echo "Recovery: restore button not found after relaunch" | tee -a screens.txt; mk_rec=missing; fail=1; fi
+  else echo "Recovery: restore button not found after relaunch" | tee -a screens.txt; mk_rec=missing; fail=1
+    echo "Recovery: home screen texts: $(python3 -c "
+import re
+x=open('rec.xml',encoding='utf8').read()
+t=[m for m in re.findall(r' text=\"([^\"]+)\"',x)][:12]
+print(' | '.join(t))
+" 2>/dev/null)" | tee -a screens.txt
+    adb shell ls -l /data/data/com.ahmed.studio/files/autosave/ 2>&1 | tee -a screens.txt; fi
 fi
 for fx in denoise reverb; do
   adb logcat -c
