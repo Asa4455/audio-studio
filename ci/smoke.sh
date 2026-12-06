@@ -2,6 +2,7 @@
 # Runs inside the emulator. Fails the job when install, launch or the accessibility check fails.
 set -u
 fail=0
+mk_add=skip; mk_ren=skip; mk_rem=skip; mk_rec=skip
 ok=1
 # Which APK to test: the newest complete build set in ci/, named (index-)bN-apk.part.0..3.
 # A set missing any of its four parts is ignored, never half-used. Falls back to the fixed
@@ -200,17 +201,17 @@ if [ "$found" = 1 ]; then
   a=$(mark_tap "Add marker")
   if [ -n "$a" ]; then
     adb shell input tap $a; sleep 2; dumpui mk.xml || true
-    if grep -q 'No markers yet' mk.xml 2>/dev/null; then echo "Marker: adding did not show a marker in the list" | tee -a screens.txt; fail=1; else echo "Marker: list shows the new marker" | tee -a screens.txt; fi
+    if grep -q 'No markers yet' mk.xml 2>/dev/null; then echo "Marker: adding did not show a marker in the list" | tee -a screens.txt; mk_add=fail; fail=1; else echo "Marker: list shows the new marker" | tee -a screens.txt; mk_add=ok; fi
     r=$(mark_tap "Rename marker")
     if [ -n "$r" ]; then
       adb shell input tap $r; sleep 2; dumpui mk.xml || true
-      if grep -q 'android.widget.EditText' mk.xml 2>/dev/null; then echo "Marker: rename dialog opens with a text field" | tee -a screens.txt; else echo "Marker: rename dialog did not open" | tee -a screens.txt; fail=1; fi
+      if grep -q 'android.widget.EditText' mk.xml 2>/dev/null; then echo "Marker: rename dialog opens with a text field" | tee -a screens.txt; mk_ren=ok; else echo "Marker: rename dialog did not open" | tee -a screens.txt; mk_ren=fail; fail=1; fi
       adb shell input keyevent 4; sleep 1
     else echo "Marker: rename button not reachable in the dump" | tee -a screens.txt; fi
     m=$(mark_tap "Remove marker")
     if [ -n "$m" ]; then
       adb shell input tap $m; sleep 2; dumpui mk.xml || true
-      if grep -q 'Remove the marker' mk.xml 2>/dev/null; then echo "Marker: remove asks for confirmation" | tee -a screens.txt; else echo "Marker: remove confirmation did not appear" | tee -a screens.txt; fail=1; fi
+      if grep -q 'Remove the marker' mk.xml 2>/dev/null; then echo "Marker: remove asks for confirmation" | tee -a screens.txt; mk_rem=ok; else echo "Marker: remove confirmation did not appear" | tee -a screens.txt; mk_rem=fail; fail=1; fi
       c=$(mark_tap "Cancel")
       [ -n "$c" ] && adb shell input tap $c; sleep 1
     else echo "Marker: remove button not reachable in the dump" | tee -a screens.txt; fi
@@ -224,8 +225,8 @@ if [ "$found" = 1 ] && [ -n "$a" ]; then
   rs=$(mark_tap "Restore the last editing session")
   if [ -n "$rs" ]; then
     adb shell input tap $rs; sleep 10; dumpui rec.xml || true
-    if adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EditorActivity; then echo "Recovery: Editor reopened after a force-stop" | tee -a screens.txt; else echo "Recovery: Editor did not reopen after restore" | tee -a screens.txt; fail=1; fi
-    if grep -q 'No markers yet' rec.xml 2>/dev/null; then echo "Recovery: the marker did not survive the force-stop" | tee -a screens.txt; fail=1; else echo "Recovery: the marker survived the force-stop" | tee -a screens.txt; fi
+    if adb shell dumpsys activity activities | grep -i "ResumedActivity" | grep -q EditorActivity; then echo "Recovery: Editor reopened after a force-stop" | tee -a screens.txt; mk_rec=ok; else echo "Recovery: Editor did not reopen after restore" | tee -a screens.txt; mk_rec=fail; fail=1; fi
+    if grep -q 'No markers yet' rec.xml 2>/dev/null; then echo "Recovery: the marker did not survive the force-stop" | tee -a screens.txt; mk_rec=fail; fail=1; else echo "Recovery: the marker survived the force-stop" | tee -a screens.txt; fi
   else echo "Recovery: restore button not found after relaunch" | tee -a screens.txt; fail=1; fi
 fi
 for fx in denoise reverb; do
@@ -272,4 +273,5 @@ if [ -s t.mp4 ]; then
 else echo "Video: no clip available, skipped" | tee -a screens.txt; fi
 lm=""; for label in "Split into phrases" "Audio report" "Normalize loudness" "Balance phrases" "Lower music under voice" "Phrase report" "Add marker" "Next marker" "Rename marker" "Remove marker"; do grep -q "$label" eall.txt 2>/dev/null || lm="$lm[$label] "; done
 echo "Editor labels missing: ${lm:-none}" | tee -a screens.txt
+echo "Marker flow: add=$mk_add rename=$mk_ren remove=$mk_rem recovery=$mk_rec" | tee -a screens.txt
 exit $fail
